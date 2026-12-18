@@ -1,0 +1,187 @@
+load("@rules_pkg//pkg:install.bzl", "pkg_install")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
+load("//build/kernel/kleaf:hermetic_tools.bzl", "hermetic_toolchain")
+load("//build/kernel/kleaf:kernel.bzl", "kernel_build_output")
+load(":kleaf-scripts/wukong_archive.bzl", "normalize_archive")
+
+_KERNEL = "//common:kernel_aarch64"
+
+# Product selection for wukong_g
+_MOTO_MODULES = [
+    "//motorola/kernel/modules/drivers/input/misc/vl53lb:art_perf_vl53lb",
+    "//motorola/kernel/modules/drivers/input/touchscreen/goodix_thp:art_perf_goodix_brl_thp",
+    "//motorola/kernel/modules/drivers/input/touchscreen/touchscreen_mmi:art_perf_touchscreen_mmi",
+    "//motorola/kernel/modules/drivers/misc/hall:art_perf_hall_phone_case",
+    "//motorola/kernel/modules/drivers/misc/mmi_sys_temp:art_perf_mmi_sys_temp",
+    "//motorola/kernel/modules/drivers/misc/sarsensor/awinic/aw965xx:art_perf_aw965xx_sar",
+    "//motorola/kernel/modules/drivers/misc/sarsensor/semtech/sx9377_multi:art_perf_sx9377_multi",
+    "//motorola/kernel/modules/drivers/misc/utag:art_perf_utags",
+    "//motorola/kernel/modules/drivers/mmi_annotate:art_perf_mmi_annotate",
+    "//motorola/kernel/modules/drivers/mmi_info:art_perf_mmi_info",
+    "//motorola/kernel/modules/drivers/mmi_relay:art_perf_mmi_relay",
+    "//motorola/kernel/modules/drivers/moto_binder:art_perf_moto_binder",
+    "//motorola/kernel/modules/drivers/moto_f_usbnet:art_perf_moto_f_usbnet",
+    "//motorola/kernel/modules/drivers/moto_mmap_fault:art_perf_moto_mmap_fault",
+    "//motorola/kernel/modules/drivers/moto_reboot_reason:art_perf_moto_reboot_reason",
+    "//motorola/kernel/modules/drivers/moto_sched:art_perf_moto_sched",
+    "//motorola/kernel/modules/drivers/moto_swap5:art_perf_moto_swap5",
+    "//motorola/kernel/modules/drivers/moto_uimem:art_perf_moto_uimem",
+    "//motorola/kernel/modules/drivers/power/bm_adsp_ulog:art_perf_bm_adsp_ulog",
+    "//motorola/kernel/modules/drivers/power/mmi_glink_charger:art_perf_mmi_glink_charger",
+    "//motorola/kernel/modules/drivers/power/qpnp_adaptive_charge:art_perf_qpnp_adaptive_charge",
+    "//motorola/kernel/modules/drivers/power/qti_glink_charger_v2:art_perf_qti_glink_charger_v2",
+    "//motorola/kernel/modules/drivers/regulator/cam_aw37004:art_perf_cam_aw37004",
+    "//motorola/kernel/modules/drivers/regulator/cam_aw37004_2nd:art_perf_cam_aw37004_2nd",
+    "//motorola/kernel/modules/drivers/sensors:art_perf_sensors_class",
+    "//motorola/kernel/modules/drivers/sys_monitor:art_perf_sys_monitor",
+    "//motorola/kernel/modules/drivers/watchdogtest:art_perf_watchdogtest",
+    "//motorola/kernel/modules/drivers/wonder:art_perf_wonder",
+]
+
+_KERNEL_FILES = [
+    "Image",
+    "Image.gz",
+    "Image.lz4",
+    "Image.lzma",
+    "Image.zst",
+    "System.map",
+    "dtb.img",
+    "dtbo.img",
+    "modules.builtin",
+    "modules.builtin.modinfo",
+    "modules_staging_dir.tar.gz",
+    "vmlinux",
+    "vmlinux.symvers",
+]
+
+_RENAME = {
+    "kernel_aarch64_Module.symvers": "Module.symvers",
+    "kernel_aarch64_dot_config": ".config",
+}
+
+def _sign_module(ctx, hermetic, src):
+    # sign-file accepts a separate destination. Never mutate the input or
+    # append another signature to a module already signed by its producer.
+    dest = ctx.actions.declare_file(ctx.label.name + "/" + src.basename)
+    ctx.actions.run_shell(
+        mnemonic = "WukongSignModule",
+        inputs = [src, ctx.file.key, ctx.file.cert],
+        tools = depset([ctx.file.sign_file], transitive = [hermetic.deps]),
+        outputs = [dest],
+        arguments = [ctx.file.sign_file.path, ctx.file.key.path, ctx.file.cert.path, src.path, dest.path],
+        execution_requirements = {"no-remote": "1"},
+        command = hermetic.setup + r"""
+            set -eo pipefail
+            trailer=$(tail -c 28 "$4" | LC_ALL=C tr -d '\000')
+            if [[ "$trailer" == '~Module signature appended~' ]]; then
+                echo "Already signed upstream: $4" >&2
+                exit 1
+            fi
+            exec "$1" sha256 "$2" "$3" "$4" "$5"
+        """,
+    )
+    return dest
+
+def _dist_inputs_impl(ctx):
+    hermetic = hermetic_toolchain.get(ctx)
+    files = {}
+    checks = []
+    for src in ctx.files.kernel:
+        name = src.basename
+        if name.endswith("_checked"):
+            checks.append(src)
+            continue
+        if name in _RENAME:
+            name = _RENAME[name]
+            dest = ctx.actions.declare_file(ctx.label.name + "/" + name)
+            ctx.actions.symlink(output = dest, target_file = src)
+            src = dest
+        elif name not in _KERNEL_FILES:
+            continue
+        elif name == "modules_staging_dir.tar.gz":
+            src = normalize_archive(ctx, hermetic, src)
+        if name in files:
+            fail("Duplicate kernel output: " + name)
+        files[name] = src
+
+    for name in _KERNEL_FILES + list(_RENAME.values()):
+        if name not in files:
+            fail("Missing kernel output: " + name)
+
+    # Techpack pkg_files also returns per-module symvers and check files.
+    for target in ctx.attr.modules:
+        found = False
+        for src in target.files.to_list():
+            if src.basename.endswith(".check_no_remaining"):
+                checks.append(src)
+            if src.extension != "ko":
+                continue
+            if src.basename in files:
+                fail("Duplicate module: {} and {}".format(files[src.basename].short_path, src.short_path))
+            files[src.basename] = _sign_module(ctx, hermetic, src)
+            found = True
+        if not found:
+            fail("No modules in {}".format(target.label))
+
+    # Keep Kleaf's checks in the build without installing their marker files.
+    return [
+        DefaultInfo(files = depset(files.values())),
+        OutputGroupInfo(_validation = depset(checks)),
+    ]
+
+_dist_inputs = rule(
+    implementation = _dist_inputs_impl,
+    toolchains = [hermetic_toolchain.type],
+    attrs = {
+        "kernel": attr.label_list(mandatory = True),
+        "modules": attr.label_list(mandatory = True),
+        "sign_file": attr.label(mandatory = True, allow_single_file = True),
+        "key": attr.label(mandatory = True, allow_single_file = True),
+        "cert": attr.label(mandatory = True, allow_single_file = True),
+    },
+)
+
+def define_wukong_dist():
+    for name, out in [
+        ("wukong_sign_file", "scripts/sign-file"),
+        ("wukong_signing_key", "certs/signing_key.pem"),
+        ("wukong_signing_cert", "certs/signing_key.x509"),
+    ]:
+        kernel_build_output(
+            name = name,
+            kernel_build = _KERNEL,
+            out = out,
+            visibility = ["//visibility:private"],
+        )
+
+    _dist_inputs(
+        name = "wukong_dist_inputs",
+        sign_file = ":wukong_sign_file",
+        key = ":wukong_signing_key",
+        cert = ":wukong_signing_cert",
+        kernel = [
+            _KERNEL,
+            "//common:kernel_aarch64_modules_staging_archive",
+            ":art_perf_dtb_image",
+            ":art_perf_dtbo_image",
+        ],
+        modules = [
+            ":art_perf_all_modules",
+            ":art_perftp_dist_files",
+        ] + _MOTO_MODULES,
+        tags = ["manual"],
+    )
+
+    pkg_files(
+        name = "wukong_dist_files",
+        srcs = [":wukong_dist_inputs"],
+        strip_prefix = strip_prefix.files_only(),
+        tags = ["manual"],
+    )
+
+    pkg_install(
+        name = "wukong_dist",
+        srcs = [":wukong_dist_files"],
+        destdir = "out/wukong/dist",
+        tags = ["manual"],
+    )

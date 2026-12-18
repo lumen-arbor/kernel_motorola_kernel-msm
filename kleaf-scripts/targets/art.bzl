@@ -9,6 +9,7 @@ load(":configs/ext_config/moto_consolidate_config.bzl", "moto_consolidate_config
 load(":kleaf-scripts/android_16k_build.bzl", "define_16k_abl_alias", "define_16k_alias", "define_typical_16k_android_build")
 load(":kleaf-scripts/android_build.bzl", "define_typical_abl", "define_typical_android_build")
 load(":kleaf-scripts/vm_build.bzl", "define_typical_vm_build")
+load(":kleaf-scripts/wukong_dist.bzl", "define_wukong_dist")
 load(":target_variants.bzl", "la_variants")
 
 target_name = "art"
@@ -36,6 +37,7 @@ def define_art():
     )
 
     define_16k_alias(target_name)
+    define_wukong_dist()
 
     build_consolidate16k_config = art_perf_config | art_consolidate_config | moto_consolidate_config
     define_typical_16k_android_build(
