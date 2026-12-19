@@ -82,6 +82,35 @@ def _sign_module(ctx, hermetic, src):
     )
     return dest
 
+def _external_modules_impl(ctx):
+    # Each DDK target can also provide symvers and Kleaf check markers.
+    # Share the exact unsigned set with the KMI extraction target.
+    modules = {}
+    checks = []
+    for target in ctx.attr.srcs:
+        found = False
+        for src in target.files.to_list():
+            if src.basename.endswith(".check_no_remaining"):
+                checks.append(src)
+            if src.extension != "ko":
+                continue
+            if src.basename in modules:
+                fail("Duplicate module: {} and {}".format(modules[src.basename].short_path, src.short_path))
+            modules[src.basename] = src
+            found = True
+        if not found:
+            fail("No modules in {}".format(target.label))
+
+    return [
+        DefaultInfo(files = depset(modules.values())),
+        OutputGroupInfo(_validation = depset(checks)),
+    ]
+
+_external_modules = rule(
+    implementation = _external_modules_impl,
+    attrs = {"srcs": attr.label_list(mandatory = True, allow_empty = False)},
+)
+
 def _dist_inputs_impl(ctx):
     hermetic = hermetic_toolchain.get(ctx)
     files = {}
@@ -108,20 +137,8 @@ def _dist_inputs_impl(ctx):
         if name not in files:
             fail("Missing kernel output: " + name)
 
-    # Techpack pkg_files also returns per-module symvers and check files.
-    for target in ctx.attr.modules:
-        found = False
-        for src in target.files.to_list():
-            if src.basename.endswith(".check_no_remaining"):
-                checks.append(src)
-            if src.extension != "ko":
-                continue
-            if src.basename in files:
-                fail("Duplicate module: {} and {}".format(files[src.basename].short_path, src.short_path))
-            files[src.basename] = _sign_module(ctx, hermetic, src)
-            found = True
-        if not found:
-            fail("No modules in {}".format(target.label))
+    for src in ctx.files.modules:
+        files[src.basename] = _sign_module(ctx, hermetic, src)
 
     # Keep Kleaf's checks in the build without installing their marker files.
     return [
@@ -134,7 +151,7 @@ _dist_inputs = rule(
     toolchains = [hermetic_toolchain.type],
     attrs = {
         "kernel": attr.label_list(mandatory = True),
-        "modules": attr.label_list(mandatory = True),
+        "modules": attr.label(mandatory = True),
         "sign_file": attr.label(mandatory = True, allow_single_file = True),
         "key": attr.label(mandatory = True, allow_single_file = True),
         "cert": attr.label(mandatory = True, allow_single_file = True),
@@ -154,6 +171,16 @@ def define_wukong_dist():
             visibility = ["//visibility:private"],
         )
 
+    _external_modules(
+        name = "wukong_external_modules",
+        srcs = [
+            ":art_perf_all_modules",
+            ":art_perftp_dist_files",
+        ] + _MOTO_MODULES,
+        tags = ["manual"],
+        visibility = ["//soc-repo/wukong:__pkg__"],
+    )
+
     _dist_inputs(
         name = "wukong_dist_inputs",
         sign_file = ":wukong_sign_file",
@@ -165,10 +192,7 @@ def define_wukong_dist():
             ":art_perf_dtb_image",
             ":art_perf_dtbo_image",
         ],
-        modules = [
-            ":art_perf_all_modules",
-            ":art_perftp_dist_files",
-        ] + _MOTO_MODULES,
+        modules = ":wukong_external_modules",
         tags = ["manual"],
     )
 

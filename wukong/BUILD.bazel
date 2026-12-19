@@ -1,0 +1,17 @@
+load("//build/kernel/kleaf:kernel.bzl", "extract_symbols")
+
+extract_symbols(
+    name = "art_perf_kmi",
+    src = "//common:gki/aarch64/symbols/qcom",
+    kernel_build = "//common:kernel_aarch64",
+    kernel_modules = ["//soc-repo:wukong_external_modules"],
+    # Kleaf adds the vendor modules to the GKI ones. These two GKI
+    # modules need the GKI CoreSight core, which Art replaces.
+    kernel_modules_exclude_list = [
+        "^coresight-etm4x[.]ko$",
+        "^coresight-trbe[.]ko$",
+    ],
+    kmi_symbol_list_add_only = True,
+    module_grouping = False,
+    tags = ["manual"],
+)
