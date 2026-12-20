@@ -5740,6 +5740,14 @@ static ssize_t xhci_test_store(struct device *dev,
 }
 static DEVICE_ATTR_WO(xhci_test);
 
+static ssize_t dynamic_disable_show(struct device *dev, struct device_attribute *attr,
+		char *buf)
+{
+	struct dwc3_msm *mdwc = dev_get_drvdata(dev);
+
+	return sysfs_emit(buf, "%u\n", mdwc->dynamic_disable);
+}
+
 static ssize_t dynamic_disable_store(struct device *dev, struct device_attribute *attr,
 		const char *buf, size_t count)
 {
@@ -5790,7 +5798,7 @@ static ssize_t dynamic_disable_store(struct device *dev, struct device_attribute
 
 	return count;
 }
-static DEVICE_ATTR_WO(dynamic_disable);
+static DEVICE_ATTR_ADMIN_RW(dynamic_disable);
 
 static struct attribute *dwc3_msm_attrs[] = {
 	&dev_attr_orientation.attr,
@@ -6810,6 +6818,11 @@ static int vbus_regulator_get(struct dwc3_msm *mdwc)
 	return 0;
 }
 
+static bool disable_usb_data_by_default;
+module_param(disable_usb_data_by_default, bool, 0444);
+MODULE_PARM_DESC(disable_usb_data_by_default,
+		 "Start role switches with USB data disabled until dynamic_disable is cleared");
+
 static int dwc3_msm_probe(struct platform_device *pdev)
 {
 	struct device_node *node = pdev->dev.of_node, *dwc3_node;
@@ -6916,6 +6929,12 @@ static int dwc3_msm_probe(struct platform_device *pdev)
 			.allow_userspace_control = true,
 		};
 
+		/*
+		 * Block host and peripheral events before publishing the switch.
+		 * dynamic_disable keeps track of cable state so userspace can
+		 * enable the current role without requiring a reconnect.
+		 */
+		mdwc->dynamic_disable = disable_usb_data_by_default;
 		role_desc.fwnode = dev_fwnode(&pdev->dev);
 		mdwc->role_switch = usb_role_switch_register(mdwc->dev,
 								&role_desc);
