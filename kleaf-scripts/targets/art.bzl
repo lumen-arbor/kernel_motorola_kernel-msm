@@ -10,6 +10,7 @@ load(":kleaf-scripts/android_16k_build.bzl", "define_16k_abl_alias", "define_16k
 load(":kleaf-scripts/android_build.bzl", "define_typical_abl", "define_typical_android_build")
 load(":kleaf-scripts/vm_build.bzl", "define_typical_vm_build")
 load(":kleaf-scripts/wukong_dist.bzl", "define_wukong_dist")
+load(":moto_product.bzl", "mmi_product_name")
 load(":target_variants.bzl", "la_variants")
 
 target_name = "art"
@@ -21,6 +22,22 @@ def define_art():
 
     build_perf_config = art_perf_config | moto_perf_config
     build_consolidate_config = art_consolidate_config | moto_consolidate_config
+
+    if mmi_product_name == "wukong":
+        # Keep the shared minidump driver and limit diagnostics on perf.
+        # The 4K debug variant inherits perf settings, so retain its defaults.
+        for option in (
+            "CONFIG_POWER_RESET_QCOM_DOWNLOAD_MODE_DEFAULT",
+            "CONFIG_QCOM_MINIDUMP_FTRACE",
+            "CONFIG_QCOM_MINIDUMP_PANIC_DUMP",
+            "CONFIG_QCOM_MINIDUMP_PANIC_CPU_CONTEXT",
+            "CONFIG_QCOM_MINIDUMP_PANIC_CPUFREQ_INFO",
+            "CONFIG_QCOM_MINIDUMP_PANIC_KTASK_STACK",
+            "CONFIG_QCOM_MINIDUMP_PANIC_MEMORY_INFO",
+            "CONFIG_QCOM_MINIDUMP_PSTORE",
+        ):
+            build_consolidate_config.setdefault(option, build_perf_config[option])
+            build_perf_config[option] = "n"
 
     define_typical_android_build(
         name = "art",
