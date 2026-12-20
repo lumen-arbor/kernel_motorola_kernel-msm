@@ -13,6 +13,7 @@ def register_modules(registry):
             "net/wireless/ethtool.c",
             "net/wireless/ibss.c",
             "net/wireless/mesh.c",
+            "net/wireless/michael-mic.c",
             "net/wireless/mlme.c",
             "net/wireless/nl80211.c",
             "net/wireless/nl80211.h",
