@@ -2,3 +2,5 @@
 build --//build/kernel/kleaf:allow_ddk_unsafe_headers
 build --//build/kernel/kleaf:user_ddk_unsafe_headers=//soc-repo:unsafe_headers_qcom_group
 build --//build/qcom_build_extensions:qtisocrepo=true
+# Select the Art camera configuration, as Android.mk does.
+build --//vendor/qcom/opensource/camera-kernel:project_name=art
