@@ -8,9 +8,19 @@ string_flag(
 config_setting(
     name = "qtisocrepo_false",
     flag_values = {":qtisocrepo": "false"},
+    visibility = [
+        "//build/kernel/kleaf:__pkg__",
+        "//motorola:__subpackages__",
+        "//vendor:__subpackages__",
+    ],
 )
 
 config_setting(
     name = "qtisocrepo_true",
     flag_values = {":qtisocrepo": "true"},
+    visibility = [
+        "//build/kernel/kleaf:__pkg__",
+        "//motorola:__subpackages__",
+        "//vendor:__subpackages__",
+    ],
 )

@@ -72,6 +72,10 @@ def _generate_ddk_target(
         kconfigs = [":kconfig.msm.generated"],
         kernel_build = ":{}_base_kernel".format(target_variant),
         deps = ddk_config_deps,
+        visibility = [
+            "//motorola/kernel/modules:__subpackages__",
+            "//vendor:__subpackages__",
+        ],
     )
 
     if config_path:

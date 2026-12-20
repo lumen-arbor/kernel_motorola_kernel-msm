@@ -88,11 +88,13 @@ def define_single_android_build(
 
     hermetic_genrule(
         name = "{}_vendor_blocklist_generated".format(stem),
-        srcs = native.glob([
-                "modules-lists/modules.vendor_blocklist.msm.{}".format(name),
+        srcs = ["modules-lists/modules.vendor_blocklist.msm.{}".format(name)] + native.glob(
+            [
                 "modules-lists/modules.vendor_blocklist.msm.{}.moto".format(name),
                 "modules-lists/modules.vendor_blocklist.msm.{}.moto.{}".format(name, mmi_product_name),
-        ]),
+            ],
+            allow_empty = True,
+        ),
         outs = ["modules.vendor_blocklist.msm.{}".format(stem)],
         cmd = """
           touch "$@"
