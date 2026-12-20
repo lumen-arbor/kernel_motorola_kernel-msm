@@ -29,8 +29,6 @@ COPY_FILES = [
     # arm_spe_pmu.ko file end
     # cfg80211.ko files start
     "net/wireless/ap.c",
-    "net/wireless/certs/sforshee.hex",
-    "net/wireless/certs/wens.hex",
     "net/wireless/chan.c",
     "net/wireless/core.c",
     "net/wireless/core.h",

@@ -81,10 +81,10 @@ wireless_certs_cmd = """
 
 hermetic_genrule(
     name = "net/wireless/shipped-certs",
-    srcs = glob(
-        ["net/wireless/certs/*.hex"],
-        allow_empty = True,
-    ),
+    srcs = [
+        "//common:net/wireless/certs/sforshee.hex",
+        "//common:net/wireless/certs/wens.hex",
+    ],
     outs = ["net/wireless/shipped-certs.c"],
     cmd = """
         (echo '#include "reg.h"'; \
