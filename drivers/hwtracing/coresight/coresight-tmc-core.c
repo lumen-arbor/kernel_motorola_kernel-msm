@@ -713,7 +713,7 @@ static int tmc_etr_setup_caps(struct device *parent, u32 devid,
 	if (!tmc_etr_has_non_secure_access(drvdata))
 		return -EACCES;
 
-	if (drvdata->base)
+	if (access->io_mem)
 		tmc_pid = coresight_get_pid(access);
 	else {
 		rc = coresight_qmi_get_pid(drvdata, &tmc_pid);
