@@ -577,7 +577,7 @@ stm_assign_first_policy(struct stm_device *stm, struct stm_output *output,
  * @buf:	data payload buffer
  * @count:	data payload size
  */
-ssize_t notrace __nocfi stm_data_write(struct stm_data *data, unsigned int m,
+ssize_t notrace stm_data_write(struct stm_data *data, unsigned int m,
 			       unsigned int c, bool ts_first, const void *buf,
 			       size_t count)
 {
@@ -602,7 +602,7 @@ ssize_t notrace __nocfi stm_data_write(struct stm_data *data, unsigned int m,
 }
 EXPORT_SYMBOL_GPL(stm_data_write);
 
-static ssize_t notrace __nocfi
+static ssize_t notrace
 stm_write(struct stm_device *stm, struct stm_output *output,
 	  unsigned int chan, const char *buf, size_t count, struct stm_source_data *source)
 {
@@ -1284,7 +1284,7 @@ void stm_source_unregister_device(struct stm_source_data *data)
 }
 EXPORT_SYMBOL_GPL(stm_source_unregister_device);
 
-int notrace __nocfi stm_source_write(struct stm_source_data *data,
+int notrace stm_source_write(struct stm_source_data *data,
 			     unsigned int chan,
 			     const char *buf, size_t count)
 {
