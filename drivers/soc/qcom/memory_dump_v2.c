@@ -950,6 +950,7 @@ EXPORT_SYMBOL(msm_dump_data_register_nominidump);
 
 #define MSM_DUMP_TOTAL_SIZE_OFFSET	0x724
 
+#if defined(CONFIG_DEEPSLEEP) || defined(CONFIG_HIBERNATION)
 static bool is_memdump_imem_area_intact(struct platform_device *pdev,
 					size_t size)
 {
@@ -980,6 +981,7 @@ static bool is_memdump_imem_area_intact(struct platform_device *pdev,
 	else
 		return false;
 }
+#endif
 
 static int init_memdump_imem_area(size_t size)
 {
