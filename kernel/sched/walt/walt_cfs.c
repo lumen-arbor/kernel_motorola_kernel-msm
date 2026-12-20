@@ -1587,13 +1587,14 @@ static inline unsigned int __walt_cfs_mvp_task_limit(struct task_struct *p, int 
 
 static inline unsigned int walt_cfs_mvp_task_limit(struct task_struct *p)
 {
-	struct walt_task_struct *wts = (struct walt_task_struct *) p->android_vendor_data1;
+	struct walt_task_struct *wts = android_task_vendor_data(p);
+
 	return __walt_cfs_mvp_task_limit(p, wts->mvp_prio);
 }
 #else
 static inline unsigned int walt_cfs_mvp_task_limit(struct task_struct *p)
 {
-	struct walt_task_struct *wts = (struct walt_task_struct *) p->android_vendor_data1;
+	struct walt_task_struct *wts = android_task_vendor_data(p);
 
 	/* Binder MVP tasks are high prio but have only single slice */
 	if (wts->mvp_prio == WALT_BINDER_MVP)
