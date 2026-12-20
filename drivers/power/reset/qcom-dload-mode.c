@@ -47,7 +47,8 @@ struct qcom_dload {
 
 static char dump_mode_name[DUMP_MODE_NAME_LEN];
 
-static bool enable_dump =
+/* The download_mode parameter uses param_set_int() and param_get_int(). */
+static int enable_dump =
 	IS_ENABLED(CONFIG_POWER_RESET_QCOM_DOWNLOAD_MODE_DEFAULT);
 static enum qcom_download_mode current_download_mode = QCOM_DOWNLOAD_NODUMP;
 static enum qcom_download_mode dump_mode = QCOM_DOWNLOAD_BOTHDUMP;
