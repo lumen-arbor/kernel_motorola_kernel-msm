@@ -6,8 +6,6 @@ blocklist can-gw
 blocklist can-raw
 blocklist kheaders
 blocklist ptp_kvm
-blocklist zram
-blocklist zsmalloc
 
 # GKI KUnit modules
 blocklist binder_alloc_kunit

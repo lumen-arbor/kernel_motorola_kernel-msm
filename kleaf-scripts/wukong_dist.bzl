@@ -24,7 +24,6 @@ _MOTO_MODULES = [
     "//motorola/kernel/modules/drivers/moto_mmap_fault:art_perf_moto_mmap_fault",
     "//motorola/kernel/modules/drivers/moto_reboot_reason:art_perf_moto_reboot_reason",
     "//motorola/kernel/modules/drivers/moto_sched:art_perf_moto_sched",
-    "//motorola/kernel/modules/drivers/moto_swap5:art_perf_moto_swap5",
     "//motorola/kernel/modules/drivers/moto_uimem:art_perf_moto_uimem",
     "//motorola/kernel/modules/drivers/power/bm_adsp_ulog:art_perf_bm_adsp_ulog",
     "//motorola/kernel/modules/drivers/power/mmi_glink_charger:art_perf_mmi_glink_charger",
