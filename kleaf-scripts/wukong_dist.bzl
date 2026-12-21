@@ -1,10 +1,11 @@
 load("@rules_pkg//pkg:install.bzl", "pkg_install")
 load("@rules_pkg//pkg:mappings.bzl", "pkg_files", "strip_prefix")
-load("//build/kernel/kleaf:hermetic_tools.bzl", "hermetic_toolchain")
+load("//build/kernel/kleaf:hermetic_tools.bzl", "hermetic_genrule", "hermetic_toolchain")
 load("//build/kernel/kleaf:kernel.bzl", "kernel_build_output")
 load(":kleaf-scripts/wukong_archive.bzl", "normalize_archive")
 
 _KERNEL = "//common:kernel_aarch64"
+_GKI_MODULES = "//common:kernel_aarch64_modules"
 
 # Product selection for wukong_g
 _MOTO_MODULES = [
@@ -37,13 +38,40 @@ _MOTO_MODULES = [
     "//motorola/kernel/modules/drivers/wonder:art_perf_wonder",
 ]
 
-_KERNEL_FILES = [
+# Modules the product loads in the first stage on top of
+# modules.list.msm.art, as the stock A172CW.36-35-1 build does.
+_FIRST_STAGE_EXTRA = [
+    "stm_st54se_gpio.ko",
+    "smcinvoke_dlkm.ko",
+]
+
+# GKI modules the soc-repo modules of the same names replace, and the
+# GKI modules depending on them.
+_REPLACED_GKI_MODULES = [
+    "coresight",
+    "coresight-etm4x",
+    "coresight-funnel",
+    "coresight-replicator",
+    "coresight-trbe",
+]
+
+_MODULE_LISTS = [
+    "vendor_boot.modules.load",
+    "vendor_dlkm.modules.load",
+    "vendor_dlkm.modules.blocklist",
+    "system_dlkm.modules.load",
+    "system_dlkm.modules.blocklist",
+]
+
+_KERNEL_FILES = _MODULE_LISTS + [
     "Image",
     "Image.gz",
     "Image.lz4",
     "Image.lzma",
     "Image.zst",
     "System.map",
+    "art-v2-wukong-base.dtb",
+    "art-wukong-base.dtb",
     "dtb.img",
     "dtbo.img",
     "modules.builtin",
@@ -139,6 +167,13 @@ def _dist_inputs_impl(ctx):
     for src in ctx.files.modules:
         files[src.basename] = _sign_module(ctx, hermetic, src)
 
+    # The external modules replace the GKI modules of the same names.
+    for src in ctx.files.gki_modules:
+        if src.basename not in files:
+            files[src.basename] = src
+        elif src.basename[:-len(".ko")] not in _REPLACED_GKI_MODULES:
+            fail("An external module replaces GKI " + src.basename)
+
     # Keep Kleaf's checks in the build without installing their marker files.
     return [
         DefaultInfo(files = depset(files.values())),
@@ -151,6 +186,7 @@ _dist_inputs = rule(
     attrs = {
         "kernel": attr.label_list(mandatory = True),
         "modules": attr.label(mandatory = True),
+        "gki_modules": attr.label(mandatory = True),
         "sign_file": attr.label(mandatory = True, allow_single_file = True),
         "key": attr.label(mandatory = True, allow_single_file = True),
         "cert": attr.label(mandatory = True, allow_single_file = True),
@@ -180,6 +216,60 @@ def define_wukong_dist():
         visibility = ["//soc-repo/wukong:__pkg__"],
     )
 
+    # Qualcomm's lists only name the soc-repo modules. The order of the
+    # additions doesn't matter, as modprobe loads dependencies first. The
+    # distribution is flat, so the lists hold file names.
+    hermetic_genrule(
+        name = "wukong_module_lists",
+        srcs = [
+            ":art_perf_all_modules",
+            ":art_perf_initramfs",
+            ":art_perf_system_dlkm",
+            ":art_perf_vendor_dlkm",
+            ":wukong_external_modules",
+            _GKI_MODULES,
+        ],
+        outs = ["wukong_module_lists/" + name for name in _MODULE_LISTS],
+        cmd = """
+            set -eo pipefail
+            out=$(RULEDIR)/wukong_module_lists
+            for f in $(SRCS); do
+                case $${{f##*/}} in
+                *.modules.blocklist) cat $$f > $$out/$${{f##*/}} ;;
+                vendor_boot.modules.load | *_dlkm.modules.load)
+                    sed 's|.*/||' $$f > $$out/$${{f##*/}} ;;
+                esac
+            done
+            names() {{
+                for f in "$$@"; do
+                    case $$f in *.ko) echo $${{f##*/}} ;; esac
+                done | LC_ALL=C sort
+            }}
+            # Qualcomm's lists name the soc-repo modules.
+            cat $$out/vendor_*.modules.load | LC_ALL=C sort \\
+                | cmp - <(names $(locations :art_perf_all_modules))
+            printf '%s\\n' {first_stage} >> $$out/vendor_boot.modules.load
+            listed=$$(cat $$out/vendor_*.modules.load)
+            names $(locations :wukong_external_modules) | grep -vxF "$$listed" \\
+                >> $$out/vendor_dlkm.modules.load
+            grep -vxF {replaced_files} $$out/system_dlkm.modules.load > $$out/system
+            mv $$out/system $$out/system_dlkm.modules.load
+            # Block the GKI modules system_dlkm doesn't load, as Qualcomm's
+            # system_dlkm_modprobe.sh loads all the modules it finds.
+            keep=$$(cat $$out/system_dlkm.modules.load
+                    sed -n 's/^blocklist \\(.*\\)/\\1.ko/p' $$out/system_dlkm.modules.blocklist)
+            names $(locations {gki}) | grep -vxF "$$keep" \\
+                | sed 's/^/blocklist /; s/\\.ko$$//' >> $$out/system_dlkm.modules.blocklist
+            cat $$out/vendor_*.modules.load | LC_ALL=C sort \\
+                | cmp - <(names $(locations :wukong_external_modules))
+        """.format(
+            first_stage = " ".join(_FIRST_STAGE_EXTRA),
+            gki = _GKI_MODULES,
+            replaced_files = " ".join(["-e {}.ko".format(name) for name in _REPLACED_GKI_MODULES]),
+        ),
+        tags = ["manual"],
+    )
+
     _dist_inputs(
         name = "wukong_dist_inputs",
         sign_file = ":wukong_sign_file",
@@ -189,8 +279,10 @@ def define_wukong_dist():
             _KERNEL,
             "//common:kernel_aarch64_modules_staging_archive",
             ":art_perf_techpack_dt_images",
+            ":wukong_module_lists",
         ],
         modules = ":wukong_external_modules",
+        gki_modules = _GKI_MODULES,
         tags = ["manual"],
     )
 
