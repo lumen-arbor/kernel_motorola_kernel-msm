@@ -188,8 +188,7 @@ def define_wukong_dist():
         kernel = [
             _KERNEL,
             "//common:kernel_aarch64_modules_staging_archive",
-            ":art_perf_dtb_image",
-            ":art_perf_dtbo_image",
+            ":art_perf_techpack_dt_images",
         ],
         modules = ":wukong_external_modules",
         tags = ["manual"],
