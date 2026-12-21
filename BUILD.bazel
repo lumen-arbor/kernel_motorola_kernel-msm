@@ -323,7 +323,10 @@ devicetree_library(
 
 devicetree_library(
     name = "dt_includes",
-    visibility = ["//qcom/opensource/devicetree:__pkg__"],
+    visibility = [
+        "//qcom/opensource/devicetree:__pkg__",
+        "//vendor/qcom/opensource:__subpackages__",
+    ],
     deps = [
         # do not sort
         ":dt_includes_overrides",
